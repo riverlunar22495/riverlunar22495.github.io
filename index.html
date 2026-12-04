@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>code-server — Visual Studio Code</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg:#1e1e1e; --bg2:#252526; --side:#252526; --bar:#333333;
+    --border:#2b2b2b; --text:#cccccc; --dim:#858585; --accent:#007acc;
+    --green:#4ec9b0; --yellow:#dcdcaa; --blue:#569cd6; --orange:#ce9178; --purple:#c586c0;
+  }
+  html, body { height:100%; overflow:hidden; background:var(--bg); color:var(--text); font-family:'Segoe UI', system-ui, sans-serif; font-size:13px; }
+  button { font-family:inherit; }
+
+  .titlebar { height:35px; background:#323233; display:flex; align-items:center; gap:10px; padding:0 10px; border-bottom:1px solid #000; user-select:none; }
+  .traffic { display:flex; gap:7px; } .traffic i { width:12px; height:12px; border-radius:50%; display:block; }
+  .traffic i:nth-child(1){background:#ff5f57}.traffic i:nth-child(2){background:#febc2e}.traffic i:nth-child(3){background:#28c840}
+  .titlebar .logo { display:flex; align-items:center; gap:7px; font-weight:600; color:#fff; }
+  .titlebar .logo b { color:#4ec9b0; }
+  .urlbar { flex:1; max-width:520px; margin:0 auto; background:#1e1e1e; border:1px solid #3a3a3a; border-radius:6px; padding:5px 12px; color:#9cdcfe; font-size:12px; display:flex; gap:8px; }
+  .urlbar em { font-style:normal; color:#858585; }
+  .titlebar .right { margin-left:auto; color:#aaa; font-size:12px; display:flex; gap:14px; }
+  .titlebar .right .live { color:#89d185; }
+  .app { display:flex; height:calc(100% - 35px - 22px); }
+
+  .activity { width:48px; background:var(--bar); display:flex; flex-direction:column; align-items:center; padding-top:6px; gap:4px; flex-shrink:0; }
+  .activity button { width:48px; height:48px; background:none; border:none; border-left:2px solid transparent; color:#858585; font-size:21px; cursor:pointer; position:relative; }
+  .activity button:hover { color:#fff; } .activity button.active { color:#fff; border-left-color:#fff; }
+  .activity button .badge { position:absolute; top:6px; right:8px; background:var(--accent); color:#fff; font-size:10px; min-width:16px; height:16px; border-radius:8px; display:flex; align-items:center; justify-content:center; }
+  .activity .spacer { flex:1; }
+  .activity .avatar { width:28px; height:28px; border-radius:50%; background:linear-gradient(135deg,#007acc,#4ec9b0); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; margin-bottom:12px; }
+
+  .sidebar { width:280px; background:var(--side); border-right:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0; }
+  .side-head { padding:11px 12px 9px 16px; font-size:11px; letter-spacing:.08em; color:#bbb; display:flex; justify-content:space-between; align-items:center; text-transform:uppercase; }
+  .side-head .tools { display:flex; gap:2px; text-transform:none; }
+  .side-head .tools button { background:none; border:none; color:#ccc; font-size:15px; cursor:pointer; padding:3px 6px; border-radius:4px; }
+  .side-head .tools button:hover { background:#3a3a3a; color:#fff; }
+  .side-body { flex:1; overflow:auto; padding:2px 0 12px; }
+  .tree-row { display:flex; align-items:center; gap:6px; padding:4px 10px; cursor:pointer; white-space:nowrap; color:#ccc; }
+  .tree-row:hover { background:#2a2d2e; }
+  .tree-row.active { background:#37373d; color:#fff; }
+  .tree-row.selected { background:#2a2d2e; outline:1px solid #3d3d3d; }
+  .tree-row .arrow { width:12px; color:#999; font-size:10px; flex-shrink:0; }
+  .tree-row .ico { width:16px; text-align:center; flex-shrink:0; }
+  .tree-row .dirty { margin-left:auto; color:#858585; }
+  .tree-row input, .inline-input input { flex:1; background:#3c3c3c; border:1px solid var(--accent); color:#fff; padding:3px 6px; outline:none; font-size:12px; border-radius:3px; min-width:0; }
+  .inline-input { display:flex; padding:3px 10px; gap:6px; align-items:center; }
+  .side-note { padding:14px 16px; color:#858585; font-size:12px; line-height:1.7; }
+  .search-box { margin:8px 12px; display:flex; }
+  .search-box input { flex:1; background:#3c3c3c; border:1px solid #3c3c3c; color:#ddd; padding:6px 9px; border-radius:3px; outline:none; }
+  .search-box input:focus { border-color:var(--accent); }
+  .ext { display:flex; gap:10px; padding:11px 13px; border-bottom:1px solid #2d2d2d; }
+  .ext .eico { width:36px; height:36px; border-radius:6px; background:#007acc; color:#fff; display:flex; align-items:center; justify-content:center; font-size:19px; flex-shrink:0; }
+  .ext b { color:#eee; display:block; } .ext p { color:#999; font-size:11px; margin:3px 0 6px; line-height:1.4; }
+  .ext button { background:#0e639c; color:#fff; border:none; padding:4px 11px; border-radius:3px; cursor:pointer; font-size:11px; }
+  .ext button.installed { background:#3c3c3c; color:#89d185; }
+  .git-item { padding:7px 16px; display:flex; gap:8px; } .git-item span.m { margin-left:auto; color:#e2c08d; font-size:11px; }
+
+  /* context menu */
+  .ctx { position:fixed; z-index:99; background:#252526; border:1px solid #454545; border-radius:6px; box-shadow:0 10px 30px rgba(0,0,0,.6); min-width:190px; padding:4px; display:none; }
+  .ctx button { display:block; width:100%; text-align:left; background:none; border:none; color:#ddd; padding:8px 11px; cursor:pointer; border-radius:4px; font-size:13px; }
+  .ctx button:hover { background:var(--accent); color:#fff; }
+  .ctx button.danger:hover { background:#c72e2e; }
+  .ctx hr { border:none; border-top:1px solid #3a3a3a; margin:4px 0; }
+
+  .editor-wrap { flex:1; display:flex; flex-direction:column; min-width:0; background:var(--bg); }
+  .tabs { height:35px; background:var(--bg2); display:flex; overflow-x:auto; flex-shrink:0; }
+  .tab { display:flex; align-items:center; gap:8px; padding:0 12px; background:var(--bg2); border-right:1px solid #1e1e1e; color:#969696; cursor:pointer; white-space:nowrap; }
+  .tab.active { background:var(--bg); color:#fff; border-top:1px solid var(--accent); }
+  .tab .x { color:#858585; padding:0 4px; border-radius:3px; } .tab .x:hover { background:#444; color:#fff; }
+  .tab .dot { width:7px; height:7px; border-radius:50%; background:#fff; display:none; }
+  .tab.dirty .dot { display:block; } .tab.dirty .x { display:none; }
+  .breadcrumb { height:22px; padding:4px 14px; color:#858585; font-size:12px; flex-shrink:0; display:flex; gap:8px; align-items:center; }
+  .breadcrumb b { color:#ccc; font-weight:400; }
+  .breadcrumb button { margin-left:auto; background:#0e639c; color:#fff; border:none; padding:2px 10px; border-radius:3px; cursor:pointer; font-size:11px; }
+
+  /* ===== EDITOR ASLI ala VS Code: textarea transparan di atas highlight ===== */
+  .code-area { flex:1; display:flex; min-height:0; font-family:'Cascadia Code','Fira Code',Consolas,monospace; font-size:13.5px; line-height:22px; }
+  .gutter { width:52px; flex-shrink:0; overflow:hidden; background:var(--bg); color:#858585; text-align:right; padding-right:12px; user-select:none; }
+  .gutter div { height:22px; }
+  .gutter div.cur { color:#fff; }
+  .editor-scroll { flex:1; overflow:auto; position:relative; min-width:0; }
+  .editor-inner { position:relative; min-height:100%; }
+  #highlight, #editor { font:inherit; line-height:22px; white-space:pre; tab-size:2; padding:0 20px 60px 0; margin:0; }
+  #highlight { position:absolute; top:0; left:0; right:0; pointer-events:none; color:#d4d4d4; }
+  #editor { position:absolute; top:0; left:0; width:100%; height:100%; background:transparent; color:transparent; caret-color:#fff; border:0; outline:0; resize:none; overflow:hidden; }
+  #editor::selection { background:rgba(0,122,204,.35); color:transparent; }
+  .tok-k { color:var(--blue); } .tok-s { color:var(--orange); } .tok-c { color:#6a9955; font-style:italic; }
+  .tok-f { color:var(--yellow); } .tok-n { color:#b5cea8; } .tok-t { color:var(--green); } .tok-p { color:var(--purple); } .tok-tag { color:#569cd6; }
+
+  .welcome { padding:28px 36px; color:#ccc; max-width:760px; overflow:auto; }
+  .welcome h1 { font-size:26px; font-weight:300; color:#fff; margin-bottom:8px; } .welcome h1 b { color:#4ec9b0; }
+  .welcome p { color:#999; line-height:1.7; margin-bottom:18px; }
+  .welcome .cards { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .welcome .card { background:#252526; border:1px solid #333; border-radius:8px; padding:14px; cursor:pointer; }
+  .welcome .card:hover { border-color:var(--accent); } .welcome .card b { display:block; color:#fff; margin-bottom:4px; }
+  .welcome .card span { color:#999; font-size:12px; line-height:1.5; }
+  .welcome kbd { background:#333; border:1px solid #555; border-radius:4px; padding:1px 6px; font-size:11px; color:#fff; }
+
+  .panel { height:210px; background:var(--bg); border-top:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0; }
+  .panel-tabs { height:35px; display:flex; align-items:center; gap:2px; padding:0 10px; font-size:11px; text-transform:uppercase; color:#969696; }
+  .panel-tabs span { padding:8px 10px; cursor:pointer; border-bottom:1px solid transparent; }
+  .panel-tabs span.active { color:#fff; border-bottom-color:var(--accent); }
+  .panel-tabs .right { margin-left:auto; display:flex; gap:8px; }
+  .panel-tabs button { background:none; border:1px solid #444; color:#ccc; border-radius:4px; padding:3px 9px; cursor:pointer; font-size:11px; }
+  .panel-tabs button:hover { background:#333; }
+  .terminal { flex:1; overflow:auto; padding:8px 14px 12px; font-family:Consolas,monospace; font-size:13px; line-height:1.6; }
+  .terminal .out { color:#ccc; white-space:pre-wrap; word-break:break-all; }
+  .terminal .ok { color:#89d185; } .terminal .err { color:#f44747; } .terminal .dim { color:#858585; }
+  .term-line { display:flex; gap:8px; } .term-line .prompt { color:#4ec9b0; font-weight:700; white-space:nowrap; }
+  .term-line input { flex:1; background:none; border:none; outline:none; color:#fff; font:inherit; }
+
+  .statusbar { height:22px; background:var(--accent); color:#fff; display:flex; align-items:center; font-size:12px; padding:0 10px; flex-shrink:0; }
+  .statusbar span { padding:0 10px; cursor:pointer; } .statusbar span:hover { background:rgba(255,255,255,.12); }
+  .statusbar .right { margin-left:auto; display:flex; }
+  .toast { position:fixed; right:18px; bottom:34px; z-index:100; background:#252526; border:1px solid #454545; border-left:3px solid #89d185; color:#eee; padding:10px 14px; border-radius:6px; box-shadow:0 10px 30px rgba(0,0,0,.5); display:none; font-size:13px; }
+
+  @media (max-width:760px){ .sidebar{width:210px} .urlbar{display:none} .welcome .cards{grid-template-columns:1fr} .panel{height:170px} }
+</style>
+</head>
+<body>
+
+<div class="titlebar">
+  <div class="traffic"><i></i><i></i><i></i></div>
+  <div class="logo">◈ <span><b>code-server</b> &nbsp;·&nbsp; Visual Studio Code</span></div>
+  <div class="urlbar"><span>🔒</span> localhost:8080 <em>/ ?folder=/home/juan/project-matrix</em></div>
+  <div class="right"><span class="live">● Online</span><span>Juan</span></div>
+</div>
+
+<div class="app">
+  <div class="activity">
+    <button class="active" data-view="explorer" title="Explorer">📁</button>
+    <button data-view="search" title="Search">🔍</button>
+    <button data-view="git" title="Source Control">⑂<span class="badge">3</span></button>
+    <button data-view="run" title="Run and Debug">▶</button>
+    <button data-view="extensions" title="Extensions">🧩<span class="badge">2</span></button>
+    <div class="spacer"></div>
+    <button data-view="account" title="Accounts">👤</button>
+    <button data-view="settings" title="Manage">⚙️</button>
+    <div class="avatar" title="Juan">J</div>
+  </div>
+
+  <aside class="sidebar"><div id="sideContent"></div></aside>
+
+  <div class="editor-wrap">
+    <div class="tabs" id="tabs"></div>
+    <div class="breadcrumb" id="crumb">project-matrix &nbsp;›&nbsp; <b>Selamat datang</b><button id="btnSave" onclick="saveFile()" style="display:none">💾 Simpan (Ctrl+S)</button></div>
+
+    <div class="code-area" id="codeArea" style="display:none">
+      <div class="gutter"><div id="gutterInner"></div></div>
+      <div class="editor-scroll" id="editorScroll">
+        <div class="editor-inner" id="editorInner">
+          <pre id="highlight"><code id="highlightCode"></code></pre>
+          <textarea id="editor" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="welcome" id="welcome">
+      <h1>Selamat datang di <b>code-server</b> 👋</h1>
+      <p>Sekarang ini sudah bisa <b style="color:#fff">membuat file &amp; folder, menulis kode, dan menyimpan</b> — seperti VS Code asli. Semua file tersimpan otomatis di browser (localStorage), jadi kalau halaman di-refresh file buatanmu tidak hilang.</p>
+      <div class="cards">
+        <div class="card" onclick="startCreate('file','')"><b>📄 Buat File Baru</b><span>Ketik nama, misal <code>baru.html</code> atau <code>main.js</code> — langsung terbuka di editor.</span></div>
+        <div class="card" onclick="startCreate('folder','')"><b>📁 Buat Folder Baru</b><span>Misal <code>src</code>, lalu klik kanan folder itu untuk isi file di dalamnya.</span></div>
+        <div class="card" onclick="openFile('index.html')"><b>✍️ Coba Menulis Kode</b><span>Buka index.html, ketik, tekan <kbd>Tab</kbd> untuk indent, <kbd>Enter</kbd> auto-indent, kurung tutup otomatis.</span></div>
+        <div class="card" onclick="focusTerminal()"><b>💾 Simpan: Ctrl+S</b><span>File yang belum disimpan bertanda titik putih di tab. Coba ubah lalu tekan Ctrl+S.</span></div>
+      </div>
+      <p style="margin-top:16px">Klik kanan file / folder di Explorer untuk <b style="color:#fff">Rename, Hapus, Duplikat, atau Download</b>.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-tabs">
+        <span class="active">Terminal</span><span onclick="termPrint('Belum ada masalah. ✓','dim')">Problems <b style="color:#fff">0</b></span><span onclick="termPrint('Output bersih.','dim')">Output</span>
+        <div class="right"><button onclick="runProject()">▶ Run</button><button onclick="clearTerminal()">Clear</button><span id="termStatus">bash — 1: bash</span></div>
+      </div>
+      <div class="terminal" id="terminal" onclick="focusTerminal()">
+        <div class="out dim">code-server v4.146.0 • ketik <span class="ok">help</span> untuk daftar perintah • <span class="ok">ls</span> lihat file</div>
+        <div class="out">Last login: <span id="loginTime"></span></div>
+        <div class="term-line"><span class="prompt">juan@code-server:~/project-matrix$</span><input id="termInput" autocomplete="off" spellcheck="false"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="statusbar">
+  <span>⑂ main*</span><span>ⓧ 0 ⚠ 0</span><span onclick="runProject()">▶ Jalankan</span>
+  <div class="right"><span id="cursorPos">Ln 1, Col 1</span><span id="statusLang">HTML</span><span>UTF-8</span><span>LF</span><span>🔔</span></div>
+</div>
+
+<div class="ctx" id="ctxMenu"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= MODEL FILE TREE ================= */
+const LS_KEY = 'codeserver-tree-v2';
+function defaultTree() {
+  return { name:'project-matrix', type:'folder', children:[
+    { name:'index.html', type:'file', content:
+`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>MATRIX — Coding Mode</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Hujan kode Matrix -->
+  <canvas id="matrix"></canvas>
+  <script src="app.js"><\/script>
+</body>
+</html>` },
+    { name:'app.js', type:'file', content:
+`// MATRIX RAIN — app.js
+const canvas = document.getElementById('matrix');
+const ctx = canvas.getContext('2d');
+
+const CHARS = 'アイウエオ0123456789ABCDEF{};';
+let drops = [];
+
+function draw() {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#00ff41';
+  ctx.font = '16px monospace';
+  drops.forEach((y, i) => {
+    ctx.fillText(CHARS[Math.floor(Math.random() * CHARS.length)], i * 16, y * 16);
+    if (y * 16 > canvas.height && Math.random() > 0.975) drops[i] = 0;
+    drops[i]++;
+  });
+  requestAnimationFrame(draw);
+}
+draw();` },
+    { name:'style.css', type:'file', content:
+`/* style.css — tema Matrix */
+body {
+  background: #000;
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+}
+#matrix { position: fixed; inset: 0; }` },
+    { name:'src', type:'folder', children:[
+      { name:'utils.js', type:'file', content:`// utils.js — fungsi bantuan
+export function acak(max) {
+  return Math.floor(Math.random() * max);
+}
+` }
+    ]},
+    { name:'README.md', type:'file', content:'# project-matrix\n\nHalaman Matrix ala film, nuansa PC coder.\n\n```bash\nnpm run dev\n```\n' },
+    { name:'package.json', type:'file', content:'{\n  "name": "project-matrix",\n  "version": "1.0.0",\n  "scripts": { "dev": "serve . -l 3000" }\n}\n' },
+  ]};
+}
+let tree;
+try { const saved = localStorage.getItem(LS_KEY); tree = saved ? JSON.parse(saved) : defaultTree(); if (!tree.children) tree = defaultTree(); }
+catch(e) { tree = defaultTree(); }
+
+let expanded = new Set(['', 'src']);
+let openTabs = [], activeFile = null, selectedPath = '';
+let pendingCreate = null, pendingRename = null, currentView = 'explorer';
+let saveTimer = null;
+
+function persist() { try { localStorage.setItem(LS_KEY, JSON.stringify(tree)); } catch(e) {} }
+function persistSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 400); }
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(()=>t.style.display='none', 2200); }
+
+/* path helpers: '' = root, 'src/utils.js' */
+function getNode(path) {
+  if (!path) return tree;
+  const parts = path.split('/').filter(Boolean);
+  let n = tree;
+  for (const p of parts) { n = (n.children||[]).find(c => c.name === p); if (!n) return null; }
+  return n;
+}
+function getParent(path) { const i = path.lastIndexOf('/'); return i === -1 ? tree : getNode(path.slice(0, i)); }
+function langOf(name) {
+  if (name.endsWith('.html')) return 'HTML'; if (name.endsWith('.css')) return 'CSS';
+  if (name.endsWith('.js')) return 'JavaScript'; if (name.endsWith('.json')) return 'JSON';
+  if (name.endsWith('.md')) return 'Markdown'; if (name.endsWith('.py')) return 'Python';
+  return 'Plain Text';
+}
+function iconOf(node) {
+  if (node.type === 'folder') return '📁';
+  const n = node.name;
+  if (n.endsWith('.html')) return '🌐'; if (n.endsWith('.js')) return '📜'; if (n.endsWith('.css')) return '🎨';
+  if (n.endsWith('.json')) return '📦'; if (n.endsWith('.md')) return '📘'; if (n.endsWith('.py')) return '🐍';
+  return '📄';
+}
+function colorOf(node) {
+  const n = node.name;
+  if (n.endsWith('.html')) return '#e34c26'; if (n.endsWith('.js')) return '#f7df1e'; if (n.endsWith('.css')) return '#1572b6';
+  if (n.endsWith('.json')) return '#cb3837'; if (n.endsWith('.md')) return '#4ec9b0'; return '#ccc';
+}
+function templateFor(name) {
+  if (name.endsWith('.html')) return `<!DOCTYPE html>\n<html lang="id">\n<head>\n  <meta charset="UTF-8">\n  <title>${name.replace('.html','')}</title>\n</head>\n<body>\n  <h1>Halo, ${name}!</h1>\n</body>\n</html>\n`;
+  if (name.endsWith('.js')) return `// ${name}\nconsole.log('Halo dari ${name}');\n`;
+  if (name.endsWith('.css')) return `/* ${name} */\nbody {\n  font-family: sans-serif;\n}\n`;
+  if (name.endsWith('.md')) return `# ${name.replace('.md','')}\n\nTulis di sini...\n`;
+  if (name.endsWith('.json')) return `{\n  "name": "${name.replace('.json','')}"\n}\n`;
+  return '';
+}
+function flatFiles(node = tree, prefix = '', out = []) {
+  (node.children||[]).forEach(c => {
+    const p = prefix ? prefix + '/' + c.name : c.name;
+    if (c.type === 'file') out.push(p); else flatFiles(c, p, out);
+  }); return out;
+}
+
+/* ================= SIDEBAR ================= */
+const side = document.getElementById('sideContent');
+const EXTENSIONS = [
+  { n:'Prettier', d:'Formatter kode otomatis.', i:'✨', c:'#56b3b4' },
+  { n:'Python', d:'IntelliSense & debugging Python.', i:'🐍', c:'#3776ab' },
+  { n:'Live Server', d:'Jalankan halaman di browser.', i:'🌐', c:'#e34c26' },
+];
+
+function renderTree(node, prefix, depth) {
+  let html = '';
+  (node.children||[]).forEach(c => {
+    const p = prefix ? prefix + '/' + c.name : c.name;
+    const pad = 8 + depth * 16;
+    if (c.type === 'folder') {
+      const open = expanded.has(p);
+      html += `<div class="tree-row ${selectedPath===p?'selected':''}" style="padding-left:${pad}px" data-path="${p}" data-type="folder" onclick="onRowClick(event,'${p}','folder')"><span class="arrow">${open?'▾':'▸'}</span><span class="ico">📁</span>${pendingRename===p ? renameInput(p) : escHtml(c.name)}</div>`;
+      if (pendingCreate && pendingCreate.parent === p) html += createInputHtml(p, depth+1);
+      if (open) html += renderTree(c, p, depth+1);
+    } else {
+      html += `<div class="tree-row ${activeFile===p?'active':''} ${selectedPath===p?'selected':''}" style="padding-left:${pad+12}px" data-path="${p}" data-type="file" onclick="onRowClick(event,'${p}','file')"><span class="ico" style="color:${colorOf(c)}">${iconOf(c)}</span>${pendingRename===p ? renameInput(p) : escHtml(c.name)}${c.dirty?'<span class="dirty">●</span>':''}</div>`;
+    }
+  });
+  return html;
+}
+function renameInput(p) { return `<input id="renameInput" value="${escHtml(getNode(p).name)}" onkeydown="onRenameKey(event,'${p}')" onclick="event.stopPropagation()">`; }
+function createInputHtml(parent, depth) {
+  const pad = 8 + depth * 16;
+  return `<div class="inline-input" style="padding-left:${pad}px"><span>${pendingCreate.type==='folder'?'📁':'📄'}</span><input id="createInput" placeholder="${pendingCreate.type==='folder'?'nama folder...':'nama file, misal baru.js...'}" onkeydown="onCreateKey(event)"></div>`;
+}
+function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function renderSide() {
+  if (currentView === 'explorer') {
+    side.innerHTML = `<div class="side-head"><span>Explorer</span><span class="tools">
+      <button title="File baru" onclick="startCreate('file', selectedFolder())">📄＋</button>
+      <button title="Folder baru" onclick="startCreate('folder', selectedFolder())">📁＋</button>
+      <button title="Refresh" onclick="renderSide()">↻</button>
+      <button title="Reset ke file awal" onclick="resetTree()">⟲</button></span></div>
+    <div class="side-body" id="treeBody" oncontextmenu="onTreeContext(event)">
+      <div class="tree-row" data-path="" data-type="folder" onclick="onRowClick(event,'','folder')"><span class="arrow">${expanded.has('')?'▾':'▸'}</span><span class="ico">📁</span><b>project-matrix</b></div>
+      ${pendingCreate && pendingCreate.parent === '' ? createInputHtml('', 0) : ''}
+      ${expanded.has('') || true ? renderTree(tree, '', 0) : ''}
+      <div class="side-note">💡 <b style="color:#ccc">Buat file:</b> tombol 📄＋ di atas, atau klik kanan folder → New File.<br><b style="color:#ccc">Tulis kode:</b> klik file, ketik di editor. <kbd style="background:#333;padding:0 4px;border-radius:3px">Tab</kbd> = indent, <kbd style="background:#333;padding:0 4px;border-radius:3px">Ctrl+S</kbd> = simpan.<br><b style="color:#ccc">Klik kanan</b> file/folder untuk Rename / Hapus / Duplikat / Download.</div>
+    </div>`;
+    const ci = document.getElementById('createInput'); if (ci) ci.focus();
+    const ri = document.getElementById('renameInput'); if (ri) { ri.focus(); ri.select(); }
+  } else if (currentView === 'search') {
+    side.innerHTML = `<div class="side-head"><span>Search</span></div><div class="search-box"><input placeholder="Cari di file..." oninput="doSearch(this.value)"></div><div class="side-body" id="searchRes"><div class="side-note">Contoh: matrix, canvas, function</div></div>`;
+  } else if (currentView === 'git') {
+    side.innerHTML = `<div class="side-head"><span>Source Control</span><span>3</span></div><div class="side-body"><div class="git-item">📄 app.js <span class="m">M</span></div><div class="git-item">📄 index.html <span class="m">M</span></div><div class="side-note">Branch: <b style="color:#ccc">main</b></div></div>`;
+  } else if (currentView === 'run') {
+    side.innerHTML = `<div class="side-head"><span>Run and Debug</span></div><div class="side-body"><div class="side-note">Klik Run di terminal untuk menjalankan project di localhost:3000.</div><div style="padding:0 16px"><button onclick="runProject()" style="width:100%;background:#0e639c;color:#fff;border:none;padding:9px;border-radius:4px;cursor:pointer">▶ Run and Debug</button></div></div>`;
+  } else if (currentView === 'extensions') {
+    side.innerHTML = `<div class="side-head"><span>Extensions</span></div><div class="side-body">${EXTENSIONS.map((e,i)=>`<div class="ext"><div class="eico" style="background:${e.c}">${e.i}</div><div><b>${e.n}</b><p>${e.d}</p><button onclick="toggleExt(${i},this)">Install</button></div></div>`).join('')}</div>`;
+  } else {
+    side.innerHTML = `<div class="side-head"><span>${currentView==='account'?'Accounts':'Settings'}</span></div><div class="side-body"><div class="side-note">Login sebagai <b style="color:#ccc">Juan</b> • Tema: Dark Modern • Font: Cascadia Code</div></div>`;
+  }
+}
+function selectedFolder() {
+  if (!selectedPath) return '';
+  const n = getNode(selectedPath);
+  if (!n) return '';
+  return n.type === 'folder' ? selectedPath : selectedPath.slice(0, selectedPath.lastIndexOf('/'));
+}
+function onRowClick(e, path, type) {
+  hideCtx(); selectedPath = path;
+  if (type === 'folder') { expanded.has(path) ? expanded.delete(path) : expanded.add(path); renderSide(); }
+  else openFile(path);
+}
+function resetTree() { if (!confirm('Reset semua file ke awal? File buatanmu akan hilang.')) return; tree = defaultTree(); openTabs=[]; activeFile=null; expanded=new Set(['','src']); persist(); renderSide(); renderTabs(); renderCode(); toast('File direset ke awal.'); }
+
+/* ---- buat file / folder ---- */
+function startCreate(type, parent) {
+  currentView = 'explorer'; pendingCreate = { type, parent: parent || '' };
+  if (parent) expanded.add(parent); expanded.add('');
+  renderSide();
+}
+function onCreateKey(e) {
+  if (e.key === 'Escape') { pendingCreate = null; renderSide(); return; }
+  if (e.key !== 'Enter') return;
+  const name = e.target.value.trim();
+  if (!name) { pendingCreate = null; renderSide(); return; }
+  createNode(pendingCreate.type, pendingCreate.parent, name);
+  pendingCreate = null;
+}
+function createNode(type, parentPath, name) {
+  const parent = getNode(parentPath) || tree;
+  // dukung nama ber-slash: a/b/c.js -> buat folder perantara
+  const parts = name.split('/').filter(Boolean);
+  let cur = parent, curPath = parentPath;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i], last = i === parts.length - 1;
+    if ((cur.children||[]).some(c => c.name === part)) {
+      if (last) { toast('⚠ Nama sudah ada: ' + part); renderSide(); return; }
+      cur = cur.children.find(c => c.name === part); curPath = curPath ? curPath + '/' + part : part; continue;
+    }
+    const node = last
+      ? (type === 'folder' ? { name: part, type: 'folder', children: [] } : { name: part, type: 'file', content: templateFor(part) })
+      : { name: part, type: 'folder', children: [] };
+    (cur.children = cur.children || []).push(node);
+    cur = node; curPath = curPath ? curPath + '/' + part : part;
+    if (last && type === 'file') { persist(); renderSide(); renderTabs(); openFile(curPath); toast('📄 File dibuat: ' + curPath); return; }
+  }
+  persist(); renderSide(); toast('📁 Folder dibuat: ' + name);
+}
+
+/* ---- rename / hapus / duplikat / download ---- */
+function onRenameKey(e, path) {
+  if (e.key === 'Escape') { pendingRename = null; renderSide(); return; }
+  if (e.key !== 'Enter') return;
+  const node = getNode(path), parent = getParent(path);
+  const name = e.target.value.trim();
+  if (!name || name === node.name) { pendingRename = null; renderSide(); return; }
+  if (parent.children.some(c => c.name === name)) { toast('⚠ Nama sudah ada.'); return; }
+  const oldPath = path;
+  node.name = name; pendingRename = null;
+  const idx = openTabs.indexOf(oldPath);
+  if (idx !== -1) { const base = oldPath.slice(0, oldPath.lastIndexOf('/')); openTabs[idx] = base ? base + '/' + name : name; if (activeFile === oldPath) activeFile = openTabs[idx]; }
+  persist(); renderSide(); renderTabs(); renderCode(); toast('✏️ Di-rename jadi ' + name);
+}
+function deleteNode(path) {
+  const parent = getParent(path), node = getNode(path);
+  if (!confirm(`Hapus ${node.type === 'folder' ? 'folder' : 'file'} "${node.name}"?`)) return;
+  parent.children = parent.children.filter(c => c !== node);
+  openTabs = openTabs.filter(t => t !== path && !t.startsWith(path + '/'));
+  if (activeFile === path || (activeFile||'').startsWith(path + '/')) activeFile = openTabs[openTabs.length-1] || null;
+  persist(); renderSide(); renderTabs(); renderCode(); toast('🗑 Dihapus: ' + node.name);
+}
+function duplicateNode(path) {
+  const node = getNode(path), parent = getParent(path);
+  if (node.type !== 'file') return;
+  let base = node.name.replace(/(\.[^.]+)?$/, ''), ext = node.name.includes('.') ? node.name.slice(node.name.lastIndexOf('.')) : '';
+  let name = base + ' - copy' + ext, i = 2;
+  while (parent.children.some(c => c.name === name)) name = base + ' - copy ' + (i++) + ext;
+  parent.children.push({ name, type: 'file', content: node.content });
+  persist(); renderSide(); toast('📄 Duplikat dibuat: ' + name);
+}
+function downloadNode(path) {
+  const node = getNode(path); if (node.type !== 'file') return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([node.content], { type: 'text/plain' }));
+  a.download = node.name; a.click(); URL.revokeObjectURL(a.href);
+}
+
+/* ---- context menu ---- */
+const ctxMenu = document.getElementById('ctxMenu');
+function hideCtx() { ctxMenu.style.display = 'none'; }
+function onTreeContext(e) {
+  const row = e.target.closest('.tree-row'); e.preventDefault();
+  const path = row ? row.dataset.path : '', type = row ? row.dataset.type : 'folder';
+  ctxMenu.innerHTML = `
+    <button onclick="hideCtx();startCreate('file','${path}')">📄 New File${path ? ' di sini' : ''}</button>
+    <button onclick="hideCtx();startCreate('folder','${path}')">📁 New Folder${path ? ' di sini' : ''}</button>
+    ${path ? `<hr><button onclick="hideCtx();pendingRename='${path}';renderSide()">✏️ Rename</button>
+    ${type==='file' ? `<button onclick="hideCtx();duplicateNode('${path}')">📄 Duplicate</button>
+    <button onclick="hideCtx();downloadNode('${path}')">⬇ Download</button>` : ''}
+    <button class="danger" onclick="hideCtx();deleteNode('${path}')">🗑 Delete</button>` : ''}`;
+  ctxMenu.style.display = 'block';
+  ctxMenu.style.left = Math.min(e.clientX, innerWidth - 210) + 'px';
+  ctxMenu.style.top = Math.min(e.clientY, innerHeight - 220) + 'px';
+}
+document.addEventListener('click', e => { if (!e.target.closest('#ctxMenu')) hideCtx(); });
+function doSearch(q) {
+  const res = document.getElementById('searchRes'); if (!res) return;
+  if (!q.trim()) { res.innerHTML = '<div class="side-note">Ketik kata kunci di atas.</div>'; return; }
+  const hits = flatFiles().filter(p => (getNode(p).content||'').toLowerCase().includes(q.toLowerCase()));
+  res.innerHTML = hits.length ? hits.map(p => `<div class="tree-row" onclick="openFile('${p}')">📄 ${p}</div>`).join('') : '<div class="side-note">Tidak ada hasil.</div>';
+}
+function toggleExt(i, btn) { const on = btn.textContent === 'Install'; btn.textContent = on ? '✓ Installed' : 'Install'; btn.classList.toggle('installed', on); }
+document.querySelectorAll('.activity button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.activity button').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); currentView = b.dataset.view; renderSide();
+}));
+
+/* ================= EDITOR (textarea + highlight) ================= */
+let openTabsInit = false;
+const tabsEl = document.getElementById('tabs'), editor = document.getElementById('editor'),
+      hlCode = document.getElementById('highlightCode'), gutterInner = document.getElementById('gutterInner'),
+      crumbEl = document.getElementById('crumb'), welcomeEl = document.getElementById('welcome'),
+      codeAreaEl = document.getElementById('codeArea'), scrollEl = document.getElementById('editorScroll'),
+      innerEl = document.getElementById('editorInner'), btnSave = document.getElementById('btnSave');
+
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function highlight(code, lang) {
+  let h = esc(code);
+  if (lang === 'JavaScript') {
+    h = h.replace(/(\/\/[^\n]*)/g, '\u0001$1\u0002')
+         .replace(/('[^'\n]*'|"[^"\n]*"|`[^`]*`)/g, '<span class="tok-s">$1</span>')
+         .replace(/\b(const|let|var|function|return|if|else|for|while|new|export|import|from|of|in|typeof)\b/g, '<span class="tok-k">$1</span>')
+         .replace(/\b(\d+)\b/g, '<span class="tok-n">$1</span>')
+         .replace(/\u0001(.*?)\u0002/g, '<span class="tok-c">$1</span>');
+  } else if (lang === 'HTML') {
+    h = h.replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="tok-c">$1</span>')
+         .replace(/(&lt;\/?)([a-zA-Z][^ \t\r\n\/&]*)/g, '$1<span class="tok-tag">$2</span>')
+         .replace(/"([^"]*)"/g, '<span class="tok-s">"$1"</span>');
+  } else if (lang === 'CSS') {
+    h = h.replace(/(\/\*[\s\S]*?\*\/)/g, '<span class="tok-c">$1</span>')
+         .replace(/([a-z-]+)(?=:)/g, '<span class="tok-t">$1</span>');
+  } else if (lang === 'JSON') {
+    h = h.replace(/"([^"]*)"(?=\s*:)/g, '<span class="tok-t">"$1"</span>')
+         .replace(/: ("[^"]*")/g, ': <span class="tok-s">$1</span>');
+  } else if (lang === 'Markdown') {
+    h = h.replace(/^(#{1,6} .*)$/gm, '<span class="tok-f">$1</span>');
+  }
+  return h;
+}
+function renderTabs() {
+  tabsEl.innerHTML = openTabs.map(p => { const n = getNode(p); if (!n) return '';
+    return `<div class="tab ${p===activeFile?'active':''} ${n.dirty?'dirty':''}" onclick="openFile('${p}')"><span style="color:${colorOf(n)}">${iconOf(n)}</span>${n.name}<span class="dot"></span><span class="x" onclick="event.stopPropagation();closeTab('${p}')">×</span></div>`; }).join('');
+}
+function renderCode() {
+  if (!activeFile) { welcomeEl.style.display='block'; codeAreaEl.style.display='none'; btnSave.style.display='none'; crumbEl.firstChild.textContent=''; crumbEl.innerHTML='project-matrix &nbsp;›&nbsp; <b>Selamat datang</b>'; document.getElementById('statusLang').textContent='—'; return; }
+  welcomeEl.style.display='none'; codeAreaEl.style.display='flex'; btnSave.style.display='inline-block';
+  const node = getNode(activeFile); if (!node) return;
+  editor.value = node.content || '';
+  syncEditor();
+  crumbEl.innerHTML = `project-matrix &nbsp;›&nbsp; <b>${activeFile}</b><button onclick="saveFile()" style="margin-left:auto;background:#0e639c;color:#fff;border:none;padding:2px 10px;border-radius:3px;cursor:pointer;font-size:11px">💾 Simpan (Ctrl+S)</button>`;
+  document.getElementById('statusLang').textContent = langOf(node.name);
+}
+function syncEditor() {
+  const node = getNode(activeFile); if (!node) return;
+  const code = editor.value;
+  hlCode.innerHTML = highlight(code, langOf(node.name)) + '\n';
+  const lines = code.split('\n');
+  const curLine = code.slice(0, editor.selectionStart).split('\n').length;
+  gutterInner.innerHTML = lines.map((_, i) => `<div class="${i+1===curLine?'cur':''}">${i+1}</div>`).join('');
+  const h = Math.max(document.getElementById('highlight').scrollHeight, scrollEl.clientHeight);
+  innerEl.style.height = h + 'px'; editor.style.height = h + 'px';
+  updateCursorPos();
+}
+function updateCursorPos() {
+  const pos = editor.selectionStart || 0;
+  const before = editor.value.slice(0, pos);
+  const ln = before.split('\n').length, col = pos - before.lastIndexOf('\n');
+  document.getElementById('cursorPos').textContent = `Ln ${ln}, Col ${col}`;
+}
+function openFile(path) {
+  const node = getNode(path); if (!node || node.type !== 'file') return;
+  if (!openTabs.includes(path)) openTabs.push(path);
+  activeFile = path; selectedPath = path;
+  renderTabs(); renderCode(); renderSide();
+  setTimeout(() => editor.focus(), 0);
+}
+function closeTab(path) {
+  const node = getNode(path);
+  if (node && node.dirty && !confirm(`"${node.name}" belum disimpan. Tutup tanpa menyimpan?`)) return;
+  openTabs = openTabs.filter(t => t !== path);
+  if (activeFile === path) activeFile = openTabs[openTabs.length-1] || null;
+  renderTabs(); renderCode(); renderSide();
+}
+function saveFile() {
+  const node = getNode(activeFile); if (!node) return;
+  node.content = editor.value; node.dirty = false;
+  persist(); renderTabs(); renderSide(); toast('💾 Tersimpan: ' + node.name);
+}
+
+/* ketik di editor */
+editor.addEventListener('input', () => {
+  const node = getNode(activeFile); if (!node) return;
+  node.content = editor.value; node.dirty = true; persistSoon();
+  syncEditor(); renderTabs();
+});
+editor.addEventListener('scroll', () => {}); // scroll ditangani container
+scrollEl.addEventListener('scroll', () => { gutterInner.style.transform = `translateY(${-scrollEl.scrollTop}px)`; });
+editor.addEventListener('keyup', updateCursorPos);
+editor.addEventListener('click', updateCursorPos);
+editor.addEventListener('keydown', e => {
+  const node = getNode(activeFile); if (!node) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveFile(); return; }
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const s = editor.selectionStart, en = editor.selectionEnd;
+    editor.setRangeText('  ', s, en, 'end'); editor.dispatchEvent(new Event('input')); return;
+  }
+  const pairs = { '(':')', '[':']', '{':'}', '"':'"', "'":"'", '`':'`' };
+  if (pairs[e.key]) {
+    e.preventDefault();
+    const s = editor.selectionStart;
+    editor.setRangeText(e.key + pairs[e.key], s, editor.selectionEnd, 'end');
+    editor.selectionStart = editor.selectionEnd = s + 1;
+    editor.dispatchEvent(new Event('input')); return;
+  }
+  if ([')', ']', '}'].includes(e.key) && editor.value[editor.selectionStart] === e.key) {
+    e.preventDefault(); editor.selectionStart = editor.selectionEnd = editor.selectionStart + 1; updateCursorPos(); return;
+  }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const s = editor.selectionStart, before = editor.value.slice(0, s), after = editor.value.slice(s);
+    const lineStart = before.lastIndexOf('\n') + 1;
+    const indent = (before.slice(lineStart).match(/^[ \t]*/) || [''])[0];
+    const prevChar = before.trimEnd().slice(-1);
+    const extra = ['{','[','('].includes(prevChar) ? '  ' : '';
+    let insert = '\n' + indent + extra;
+    if (prevChar === '{' && after.trimStart().startsWith('}')) insert += '\n' + indent;
+    editor.setRangeText(insert, s, editor.selectionEnd, 'end');
+    editor.selectionStart = editor.selectionEnd = s + indent.length + extra.length + 1;
+    editor.dispatchEvent(new Event('input')); return;
+  }
+  if (e.key === 'Backspace') {
+    const s = editor.selectionStart;
+    const pair = editor.value.slice(s-1, s+1);
+    if (Object.entries(pairs).some(([o,c]) => o+c === pair)) {
+      e.preventDefault(); editor.setRangeText('', s-1, s+1, 'end'); editor.dispatchEvent(new Event('input'));
+    }
+  }
+});
+
+/* ================= TERMINAL ================= */
+const term = document.getElementById('terminal'), termInput = document.getElementById('termInput');
+document.getElementById('loginTime').textContent = new Date().toLocaleString('id-ID');
+function focusTerminal(){ termInput.focus(); }
+function termPrint(text, cls='') { const d = document.createElement('div'); d.className='out '+cls; d.textContent=text; term.insertBefore(d, term.querySelector('.term-line')); term.scrollTop = term.scrollHeight; }
+function clearTerminal(){ term.querySelectorAll('.out').forEach(e=>e.remove()); }
+function runProject(){ termPrint('$ npm run dev','ok'); setTimeout(()=>termPrint('> serve . -l 3000',''),250); setTimeout(()=>termPrint('✔ Server jalan di http://localhost:3000','ok'),700); focusTerminal(); }
+termInput.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const cmd = termInput.value.trim(); termInput.value='';
+  termPrint('juan@code-server:~/project-matrix$ ' + cmd, 'dim');
+  const [c, ...rest] = cmd.split(' ');
+  switch ((c||'').toLowerCase()) {
+    case '': break;
+    case 'help': termPrint('Perintah: help • ls • pwd • clear • date • whoami • open <file> • mkdir <folder> • touch <file> • npm run dev', 'ok'); break;
+    case 'ls': termPrint(flatFiles().join('   ') || '(kosong)'); break;
+    case 'pwd': termPrint('/home/juan/project-matrix'); break;
+    case 'whoami': termPrint('juan'); break;
+    case 'date': termPrint(new Date().toString()); break;
+    case 'clear': clearTerminal(); break;
+    case 'mkdir': rest[0] ? (createNode('folder','',rest[0]), termPrint('📁 Folder dibuat: '+rest[0],'ok')) : termPrint('Pakai: mkdir <nama-folder>','err'); break;
+    case 'touch': rest[0] ? (createNode('file','',rest[0]), termPrint('📄 File dibuat: '+rest[0],'ok')) : termPrint('Pakai: touch <nama-file>','err'); break;
+    case 'open': rest[0] && getNode(rest[0]) ? openFile(rest[0]) : termPrint('File tidak ditemukan. ls dulu untuk lihat daftar.','err'); break;
+    case 'npm': runProject(); break;
+    default: termPrint(`bash: ${c}: command not found — ketik help`, 'err');
+  }
+  term.scrollTop = term.scrollHeight;
+});
+
+renderSide(); renderTabs();
+</script>
+</body>
+</html>
